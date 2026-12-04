@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(yaml-schema-cpp VERSION 0.0.0)
+project(yaml-schema-cpp VERSION 1.0.0)
 
 # ------ PROJECT REQUIREMENTS ------
 #Set compiler according C++11 support
