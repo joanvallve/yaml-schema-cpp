@@ -1,4 +1,6 @@
 #include <stdexcept>
+#include <cmath>
+#include <sstream>
 #include <cassert>
 
 #include "yaml-schema-cpp/yaml_schema.hpp"
@@ -135,13 +137,30 @@ void checkSchema(const YAML::Node&               node_schema,
             throw std::runtime_error("YAML schema: In " + node_field + ", " + MANDATORY +
                                      " should be a bool or an expression.");
         }
-        // check expression
-        std::string err_msg;
-        if (isExpression(node_schema[MANDATORY]) and
-            not checkExpression(node_schema[MANDATORY], node_schema_parent, err_msg))
+        // DEFAULT and VALUE expressions only for bool and numeric scalar types (strings starting with '$' are
+        // literals)
+        auto type = node_schema[TYPE].as<std::string>();
+        for (auto key : {DEFAULT, VALUE})
         {
-            throw std::runtime_error("YAML schema: In " + node_field + ", " + MANDATORY +
-                                     " wrong expression: " + err_msg);
+            if (isExpression(node_schema[key]) and not isValueExpression(node_schema, key) and
+                not isStringType(type) and type != "char")
+            {
+                throw std::runtime_error("YAML schema: In " + node_field + ", expressions in " + key +
+                                         " only allowed for bool and numeric types, not " + type);
+            }
+        }
+
+        // check expressions
+        for (auto key : {MANDATORY, DEFAULT, VALUE, MIN, MAX})
+        {
+            bool        is_expression = (key == DEFAULT or key == VALUE) ? isValueExpression(node_schema, key)
+                                                                         : isExpression(node_schema[key]);
+            std::string err_msg;
+            if (is_expression and not checkExpression(node_schema[key], node_schema_parent, err_msg))
+            {
+                throw std::runtime_error("YAML schema: In " + node_field + ", " + key +
+                                         " wrong expression: " + err_msg);
+            }
         }
 
         // check value (optional)
@@ -183,11 +202,12 @@ void checkSchemaValue(const YAML::Node&               node_schema,
                       const std::string&              node_field,
                       const std::vector<std::string>& folders_schema)
 {
-    // Check VALUE follows the corresponding schema
+    // Check VALUE follows the corresponding schema (expressions are checked when applying the schema)
     std::string       type = getCheckType(node_schema);  // If derived type take BASE
     std::stringstream log;
     YAML::Node        node_schema_value = node_schema[VALUE];
-    if (not applySchemaWithoutKeyCheck(node_schema_value, type, folders_schema, log, ""))
+    if (not isValueExpression(node_schema, VALUE) and
+        not applySchemaWithoutKeyCheck(node_schema_value, type, folders_schema, log, ""))
     {
         throw std::runtime_error("YAML schema: " + node_field + ", " + VALUE +
                                  " did not pass the schema check with error: " + log.str());
@@ -213,11 +233,12 @@ void checkSchemaDefault(const YAML::Node&               node_schema,
                                  " value cannot be defined in mandatory field");
     }
 
-    // Check default against corresponding schema
+    // Check default against corresponding schema (expressions are checked when applying the schema)
     std::string       type = getCheckType(node_schema);  // If derived type take BASE
     std::stringstream log;
     YAML::Node        node_schema_default = node_schema[DEFAULT];
-    if (not applySchemaWithoutKeyCheck(node_schema_default, type, folders_schema, log, ""))
+    if (not isValueExpression(node_schema, DEFAULT) and
+        not applySchemaWithoutKeyCheck(node_schema_default, type, folders_schema, log, ""))
     {
         throw std::runtime_error("YAML schema: " + node_field + ", " + DEFAULT +
                                  " did not pass the schema check with error: " + log.str());
@@ -247,8 +268,8 @@ void checkSchemaOptions(const YAML::Node&               node_schema,
         }
     }
 
-    // If default, check it is included in options
-    if (node_schema[DEFAULT])
+    // If default, check it is included in options (expressions are checked when applying the schema)
+    if (node_schema[DEFAULT] and not isValueExpression(node_schema, DEFAULT))
     {
         if (not isInOptions(node_schema[DEFAULT], node_schema[OPTIONS], type, folders_schema))
         {
@@ -256,8 +277,8 @@ void checkSchemaOptions(const YAML::Node&               node_schema,
                                      " value should be one of the specified in " + OPTIONS);
         }
     }
-    // If value, check it is included in options
-    if (node_schema[VALUE])
+    // If value, check it is included in options (expressions are checked when applying the schema)
+    if (node_schema[VALUE] and not isValueExpression(node_schema, VALUE))
     {
         if (not isInOptions(node_schema[VALUE], node_schema[OPTIONS], type, folders_schema))
         {
@@ -320,11 +341,11 @@ void checkSchemaRange(const YAML::Node& node_schema, const std::string& node_fie
                                  " are only allowed for numeric types, not " + type);
     }
 
-    // bounds should be values of the element type (not NaN)
+    // bounds should be values of the element type (not NaN), or expressions (checked when applying the schema)
     auto element_type = getLowestElementType(type);
     for (auto bound : {MIN, MAX})
     {
-        if (not node_schema[bound]) continue;
+        if (not node_schema[bound] or isExpression(node_schema[bound])) continue;
         if (not node_schema[bound].IsScalar() or not tryNodeAs(node_schema[bound], element_type))
         {
             throw std::runtime_error("YAML schema: " + node_field + ", " + bound + " should be a " + element_type);
@@ -336,18 +357,27 @@ void checkSchemaRange(const YAML::Node& node_schema, const std::string& node_fie
         }
     }
 
+    // only the literal bounds can be checked here
+    YAML::Node node_schema_literal = Clone(node_schema);
+    for (auto bound : {MIN, MAX})
+    {
+        if (isExpression(node_schema[bound])) node_schema_literal.remove(bound);
+    }
+
     // MIN not greater than MAX
-    if (node_schema[MIN] and node_schema[MAX] and
-        isOutOfRange(node_schema[MIN], node_schema, getRangeKind(element_type)))
+    if (node_schema_literal[MIN] and node_schema_literal[MAX] and
+        isOutOfRange(node_schema_literal[MIN], node_schema_literal, getRangeKind(element_type)))
     {
         throw std::runtime_error("YAML schema: " + node_field + ", " + MIN + " is greater than " + MAX);
     }
 
-    // DEFAULT and VALUE inside the range (their type was already checked)
+    // DEFAULT and VALUE inside the literal bounds (their type was already checked, expressions are checked when
+    // applying the schema)
     for (auto key : {DEFAULT, VALUE})
     {
         std::stringstream log;
-        if (node_schema[key] and not checkRange(node_schema[key], node_schema, log, node_field))
+        if (node_schema[key] and not isValueExpression(node_schema, key) and
+            not checkRange(node_schema[key], node_schema_literal, log, node_field))
         {
             throw std::runtime_error("YAML schema: " + node_field + ", " + key + " out of range: " + log.str());
         }
@@ -694,6 +724,71 @@ bool applySchemaWithoutKeyCheck(YAML::Node&                     node_input,
     }
 }
 
+// Evaluates the expression in node_schema[key] and converts the result to the (lowest element) type of the field.
+// Returns false (with an error message in err) if it cannot be evaluated or the result is not a value of that type.
+bool resolveExpression(const YAML::Node&  node_schema,
+                       const std::string& key,
+                       const YAML::Node&  node_input_parent,
+                       const YAML::Node&  node_schema_parent,
+                       YAML::Node&        node_result,
+                       std::string&       err)
+{
+    double value;
+    try
+    {
+        value = evalExpressionValue(node_schema[key].as<std::string>(), node_input_parent, node_schema_parent);
+    }
+    catch (const std::exception& e)
+    {
+        err = e.what();
+        return false;
+    }
+
+    std::ostringstream value_str;
+    value_str << value;
+
+    auto type = getLowestElementType(node_schema[TYPE].as<std::string>());
+    if (type == "bool")
+    {
+        node_result = YAML::Node(value != 0);
+        return true;
+    }
+    if (std::isnan(value))
+    {
+        err = "the result is NaN";
+        return false;
+    }
+    auto kind = getRangeKind(type);
+    if (kind == RangeKind::FLOATING)
+    {
+        node_result = YAML::Node(value);
+    }
+    else
+    {
+        if (not std::isfinite(value) or std::floor(value) != value)
+        {
+            err = "the result " + value_str.str() + " is not an integer (type " + type + ")";
+            return false;
+        }
+        // limits of long long and unsigned long long (2^63 and 2^64), to avoid undefined casts
+        if ((kind == RangeKind::UNSIGNED and (value < 0 or value >= 18446744073709551616.0)) or
+            (kind == RangeKind::SIGNED and (value < -9223372036854775808.0 or value >= 9223372036854775808.0)))
+        {
+            err = "the result " + value_str.str() + " is out of the limits of type " + type;
+            return false;
+        }
+        if (kind == RangeKind::UNSIGNED)
+            node_result = YAML::Node(static_cast<unsigned long long>(value));
+        else
+            node_result = YAML::Node(static_cast<long long>(value));
+    }
+    if (not tryNodeAs(node_result, type))
+    {
+        err = "the result " + node_result.Scalar() + " is out of the limits of type " + type;
+        return false;
+    }
+    return true;
+}
 }  // namespace
 
 bool applySchemaRecursive(YAML::Node&                     node_input,
@@ -713,6 +808,28 @@ bool applySchemaRecursive(YAML::Node&                     node_input,
     // Param schema (has mandatory and type)
     if (isSpecification(node_schema))
     {
+        // Expressions in VALUE, DEFAULT, MIN and MAX are resolved when needed, into a copy of node_schema.
+        // NOTE: copy constructed (not assigned), assigning a YAML::Node would modify the node it references.
+        YAML::Node node_spec = hasExpression(node_schema) ? Clone(node_schema) : node_schema;
+        auto       resolve   = [&](const std::string& key) -> bool {
+            bool is_expression = (key == DEFAULT or key == VALUE) ? isValueExpression(node_schema, key)
+                                                                          : isExpression(node_schema[key]);
+            if (not is_expression) return true;
+
+            std::string err;
+            YAML::Node  node_result;
+            if (not resolveExpression(node_schema, key, node_input_parent, node_schema_parent, node_result, err))
+            {
+                writeErrorToLog(log,
+                                acc_field,
+                                node_schema,
+                                "Evaluating schema expression for '" + key + "' failed with error: " + err);
+                return false;
+            }
+            node_spec[key] = node_result;
+            return true;
+        };
+
         // If exists, check type, VALUE & OPTIONS
         if (node_input.IsDefined())
         {
@@ -732,28 +849,30 @@ bool applySchemaRecursive(YAML::Node&                     node_input,
             // check VALUE and OPTIONS (only if passed type validation)
             if (type_valid)
             {
+                if (not resolve(VALUE) or not resolve(MIN) or not resolve(MAX)) return false;
+
                 // type to be compared with VALUE and OPTIONS (if derived type, BASE)
-                std::string check_type = getCheckType(node_schema);
+                std::string check_type = getCheckType(node_spec);
 
                 // If VALUE defined in schema, complain if different
-                if (node_schema[VALUE] and not compare(node_schema[VALUE], node_input, check_type, folders))
+                if (node_spec[VALUE] and not compare(node_spec[VALUE], node_input, check_type, folders))
                 {
                     writeErrorToLog(log,
                                     acc_field,
-                                    node_schema,
+                                    node_spec,
                                     "Already defined in schema with a different value. Not allowed to be changed.");
                     is_valid = false;
                 }
 
                 // check if value is in OPTIONS
-                if (node_schema[OPTIONS] and not isInOptions(node_input, node_schema[OPTIONS], check_type, folders))
+                if (node_spec[OPTIONS] and not isInOptions(node_input, node_spec[OPTIONS], check_type, folders))
                 {
-                    writeErrorToLog(log, acc_field, node_schema, "Wrong value. Allowed values defined in OPTIONS.");
+                    writeErrorToLog(log, acc_field, node_spec, "Wrong value. Allowed values defined in OPTIONS.");
                     is_valid = false;
                 }
 
                 // check if value is inside [MIN, MAX]
-                if ((node_schema[MIN] or node_schema[MAX]) and not checkRange(node_input, node_schema, log, acc_field))
+                if ((node_spec[MIN] or node_spec[MAX]) and not checkRange(node_input, node_spec, log, acc_field))
                 {
                     is_valid = false;
                 }
@@ -763,10 +882,15 @@ bool applySchemaRecursive(YAML::Node&                     node_input,
         // NOTE: node_input was obtained via node_input_parent[key], assigning it adds the key to node_input_parent
         else
         {
+            // key (VALUE or DEFAULT) whose value has been added (if any)
+            std::string filled_key;
+
             // Load VALUE in case defined in schema
-            if (node_schema[VALUE])
+            if (node_spec[VALUE])
             {
-                node_input = Clone(node_schema[VALUE]);
+                if (not resolve(VALUE)) return false;
+                node_input = Clone(node_spec[VALUE]);
+                filled_key = VALUE;
             }
             // Check if it is mandatory
             else
@@ -776,7 +900,7 @@ bool applySchemaRecursive(YAML::Node&                     node_input,
                 {
                     try
                     {
-                        mandatory = evalExpression(
+                        mandatory = evalExpressionBool(
                             node_schema[MANDATORY].as<std::string>(), node_input_parent, node_schema_parent);
                     }
                     catch (const std::exception& e)
@@ -803,9 +927,35 @@ bool applySchemaRecursive(YAML::Node&                     node_input,
                     is_valid = false;
                 }
                 // add node with default value
-                else if (node_schema[DEFAULT])
+                else if (node_spec[DEFAULT])
                 {
-                    node_input = Clone(node_schema[DEFAULT]);
+                    if (not resolve(DEFAULT)) return false;
+                    node_input = Clone(node_spec[DEFAULT]);
+                    filled_key = DEFAULT;
+                }
+            }
+
+            // checkSchema() only checked literal values against OPTIONS and literal bounds: check the rest
+            bool filled_by_expression = not filled_key.empty() and isValueExpression(node_schema, filled_key);
+            bool bound_expression     = isExpression(node_schema[MIN]) or isExpression(node_schema[MAX]);
+            if (filled_by_expression or (not filled_key.empty() and bound_expression))
+            {
+                if (not resolve(MIN) or not resolve(MAX)) return false;
+
+                if (filled_by_expression and node_spec[OPTIONS] and
+                    not isInOptions(node_input, node_spec[OPTIONS], getCheckType(node_spec), folders))
+                {
+                    writeErrorToLog(log,
+                                    acc_field,
+                                    node_spec,
+                                    "Value " + node_input.Scalar() + " computed by the " + filled_key +
+                                        " expression is not one of the OPTIONS.");
+                    is_valid = false;
+                }
+
+                if ((node_spec[MIN] or node_spec[MAX]) and not checkRange(node_input, node_spec, log, acc_field))
+                {
+                    is_valid = false;
                 }
             }
         }
@@ -825,15 +975,14 @@ bool applySchemaRecursive(YAML::Node&                     node_input,
             return false;
         }
 
-        // iterate all childs in two passes: first the ones without expression in MANDATORY, so that their DEFAULT
-        // or VALUE are already added when evaluating the expressions of the rest (that may depend on them)
+        // iterate all childs in two passes: first the ones without expressions, so that their DEFAULT or VALUE are
+        // already added when evaluating the expressions of the rest (that may depend on them, but parameters in
+        // expressions cannot have expressions themselves, see checkExpression())
         for (auto expression_pass : {false, true})
         {
             for (auto node_schema_child : node_schema)
             {
-                bool has_expression =
-                    isSpecification(node_schema_child.second) and isExpression(node_schema_child.second[MANDATORY]);
-                if (has_expression != expression_pass) continue;
+                if (hasExpression(node_schema_child.second) != expression_pass) continue;
 
                 YAML::Node node_input_child = node_input[node_schema_child.first.as<std::string>()];
 

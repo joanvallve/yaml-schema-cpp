@@ -1,0 +1,14 @@
+n:
+  _mandatory: true
+  _type: int
+  _doc: "plain"
+a:
+  _mandatory: false
+  _type: int
+  _default: $n * 2
+  _doc: "default expression"
+b:
+  _mandatory: true
+  _type: int
+  _max: $a
+  _doc: "expression with a parameter that has an expression"

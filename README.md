@@ -15,7 +15,7 @@ In *yaml-schema-cpp*, the specification is stated in **schema** files. The schem
 - Numeric values can be limited to a range.
 - Keys not in the schema are reported (as errors, or as warnings).
 - Use of polymorfism in type checking.
-- Boolean expressions.
+- Expressions depending on other parameters (in `_mandatory`, `_default`, `_value`, `_min` and `_max`).
 
 Also, an executable **yaml_template_generator** is provided to automatically generate template YAML files from schema files. 
 Offering YAML templates for our application will facilitate its usage and reduce user errors, improving the user experience.
@@ -169,9 +169,11 @@ A **string** with a brief documentation.
 
 ### `_default` (optional)
 In case the input field is missing (only allowed if `_mandatory` is `false`), then the field is added with the `_default` value in the input yaml node.
+For `bool` and numeric types, it can be an expression (see below).
 
 ### `_value` (optional)
 Specify the value in the schema file. It means not allowing the field to be defined in the input file. This is useful for derived classes, to specify some parameters of its base class.
+For `bool` and numeric types, it can be an expression (see below).
 
 ### `_options` (optional)
 A sequence of accepted values.
@@ -182,7 +184,8 @@ sequences of them, checked element-wise. They are independent, so a one-sided bo
 outside fails with `Value <v> out of range [<min>, <max>]`; NaN is outside any range. Values are compared in the
 field's type, so hex and octal integers compare as the numbers they are read as. The schema is invalid if they are used
 with any other type, if a bound is not a value of the field's type (or is NaN), if `_min` is greater than `_max`, or if
-`_default` or `_value` is outside the range.
+`_default` or `_value` is outside the range. Each bound can also be an expression (see below), evaluated when
+the schema is applied: then those checks are done with the resulting value.
 
 ```yaml
 duration:
@@ -200,13 +203,21 @@ The base class that the input field type should inherit from. This checks the in
 In both input and schema files, the key `follow` is interpreted as a copy-paste of the contents of another file (either `.schema` or `.yaml`).
 
 ### Expressions
-We allow the use of [exprtk](http://www.partow.net/programming/exprtk/index.html) expressions in `_mandatory` field. 
-There are some rules for the expressions:
+We allow the use of [exprtk](http://www.partow.net/programming/exprtk/index.html) expressions in the `_mandatory`,
+`_default`, `_value`, `_min` and `_max` fields. They are evaluated with the values of the input file when the schema
+is applied. There are some rules for the expressions:
 1. It should start by a `$` symbol.
 2. All parameters involved in an expression have to be at the same level of the specified node (they can be declared before or after it).
 3. All parameters involved in an expression have to be mandatory at all cases (i.e. true, not an expression) or have a default value defined.
+   They cannot have expressions themselves (in any of the fields above), so expressions cannot be chained.
 4. The exprtk syntax has to be followed (see [exprtk readme](https://www.partow.net/programming/exprtk/code/readme.txt) for more information).
-5. The result of the expression will be casted to `bool`. If the result is a numeric value, it will be converted to `true` except for 0 (`false`).
+5. In `_mandatory`, the result of the expression will be casted to `bool`. If the result is a numeric value, it will be converted to `true` except for 0 (`false`).
+6. In `_default` and `_value`, expressions are only allowed for `bool` and numeric types (not sequences). For other
+   types, a value starting with `$` is not an expression: e.g. it is a literal string for string types.
+7. In `_default`, `_value`, `_min` and `_max`, the result is converted to the type of the field: `bool` (0 is
+   `false`), integer types (the result should be an integer, e.g. use `floor()` or `round()`, not negative for unsigned
+   types and inside the limits of the type) or floating point (not NaN). Otherwise, applying the schema fails.
+8. The value computed for `_default` or `_value` is checked against `_options`, `_min` and `_max`.
 
 Some examples of expresssions:
 ```yaml
@@ -214,7 +225,14 @@ Some examples of expresssions:
   _mandatory: $enabled                   # assuming 'enabled' is a bool parameter with mandatory=true
   _mandatory: $n_threads > 0             # assuming 'n_threads' is a int/double parameter with mandatory=true
   _mandatory: $enabled and not(disabled) # assuming 'enabled' and 'disabled' are bool parameters with mandatory=true
+  _max: $n_cells - 1                     # assuming 'n_cells' is an int parameter with mandatory=true
+  _default: $period * 2                  # assuming 'period' is a double parameter with a default value
+  _default: $floor(n_cells / 2)          # in an int field, the result has to be an integer
+  _value: $enabled and n_threads > 1     # in a bool field
 ```
+
+In the YAML templates (see below), an expression `_default` is written in the comment (`DEFAULT <expression>`) and the
+value is the first option or a zero value.
 
 ## C++ API: Load and check YAML inputs
 

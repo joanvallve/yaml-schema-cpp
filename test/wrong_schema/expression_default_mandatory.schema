@@ -1,0 +1,9 @@
+n:
+  _mandatory: true
+  _type: int
+  _doc: "plain"
+x:
+  _mandatory: true
+  _type: int
+  _default: $n
+  _doc: "default expression in a mandatory field"
