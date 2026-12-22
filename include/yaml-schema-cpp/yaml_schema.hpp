@@ -46,6 +46,8 @@ static const std::string BASE = SCHEMA_PREFIX + "base";
 static const std::string MIN = SCHEMA_PREFIX + "min";
 /// Specification key (optional, numeric types only): inclusive upper bound of the value (element-wise for arrays)
 static const std::string MAX = SCHEMA_PREFIX + "max";
+/// Schema value (instead of a specification or a map): the field is not checked, it can contain anything or be missing
+static const std::string IGNORE = SCHEMA_PREFIX + "ignore";
 /// Keys reserved for specifications (not allowed in nodes that are not specifications)
 static const std::list<std::string> RESERVED_KEYS{TYPE, MANDATORY, DOC, OPTIONS, DEFAULT, VALUE, BASE, MIN, MAX};
 /// Keys required for a node to be a specification
@@ -74,12 +76,16 @@ YAML::Node loadSchema(std::string                     name_schema,
  * For each specification node, it checks that:
  *  - TYPE, DOC and BASE (required if TYPE is "derived" or "derived[..]") are strings,
  *  - MANDATORY is a bool or a valid expression (see checkExpression()),
+ *  - expressions in DEFAULT, VALUE, MIN and MAX (if any) are valid (see checkExpression()). Expressions in DEFAULT and
+ *    VALUE are only allowed for bool and numeric types (see isValueExpression()); for strings, '$' is a literal.
  *  - VALUE, DEFAULT and OPTIONS (if defined) are valid (see checkSchemaValue(), checkSchemaDefault() and
  *    checkSchemaOptions()),
  *  - MIN and MAX (if defined) are valid (see checkSchemaRange()).
  *
- * Nodes that are not specifications should be maps without any of the RESERVED_KEYS. Scalar and null nodes are
- * skipped.
+ * The checks that need the value of an expression are done when applying the schema (see applySchemaRecursive()).
+ *
+ * Nodes that are not specifications should be maps without any of the RESERVED_KEYS. The only scalar allowed is IGNORE
+ * (see isIgnore()). Null nodes are skipped.
  *
  * @param node_schema schema node to be checked
  * @param field name of the field (used in error messages)
@@ -95,8 +101,9 @@ void checkSchema(const YAML::Node&               node_schema,
 /**
  * @brief Check the VALUE of a specification node.
  *
- * VALUE should pass applySchema() for the TYPE (or BASE for "derived" types, see getCheckType()), and MANDATORY should
- * be false. NOTE: applySchema() may complete VALUE with the defaults of its type.
+ * VALUE should pass applySchema() for the TYPE (or BASE for "derived" types, see getCheckType()), unless it is an
+ * expression (see isValueExpression()), and MANDATORY should be false. NOTE: applySchema() may complete VALUE with the
+ * defaults of its type.
  *
  * @param node_schema specification node containing VALUE
  * @param node_field name of the field (used in error messages)
@@ -111,7 +118,8 @@ void checkSchemaValue(const YAML::Node&               node_schema,
  * @brief Check the DEFAULT of a specification node.
  *
  * MANDATORY should not be true, and DEFAULT should pass applySchema() for the TYPE (or BASE for "derived" types, see
- * getCheckType()). NOTE: applySchema() may complete DEFAULT with the defaults of its type.
+ * getCheckType()), unless it is an expression (see isValueExpression()). NOTE: applySchema() may complete DEFAULT with
+ * the defaults of its type.
  *
  * @param node_schema specification node containing DEFAULT
  * @param node_field name of the field (used in error messages)
@@ -126,7 +134,7 @@ void checkSchemaDefault(const YAML::Node&               node_schema,
  * @brief Check the OPTIONS of a specification node.
  *
  * OPTIONS should be a sequence, each option should pass applySchema() for the TYPE (or BASE for "derived" types, see
- * getCheckType()), and DEFAULT and VALUE (if defined) should be one of the options.
+ * getCheckType()), and DEFAULT and VALUE (if defined and not expressions) should be one of the options.
  *
  * @param node_schema specification node containing OPTIONS
  * @param node_field name of the field (used in error messages)
@@ -141,8 +149,9 @@ void checkSchemaOptions(const YAML::Node&               node_schema,
  * @brief Check the MIN and MAX of a specification node.
  *
  * MIN and MAX are only allowed if the TYPE is numeric (see isNumericType()), or an array of a numeric type. Each one
- * should be a value of that numeric type (not NaN), MIN should not be greater than MAX, and DEFAULT and VALUE (if
- * defined) should be inside the range (see checkRange()).
+ * should be a value of that numeric type (not NaN) or an expression, MIN should not be greater than MAX, and DEFAULT
+ * and VALUE (if defined) should be inside the range (see checkRange()). Only literal values are checked: expressions
+ * are evaluated when applying the schema (see applySchemaRecursive()).
  *
  * @param node_schema specification node
  * @param node_field name of the field (used in error messages)
@@ -220,13 +229,19 @@ bool applySchema(YAML::Node&                     node_input,
  *  - if node_input is defined, it is validated against TYPE (see applySchema() and applySchemaDerived()). If valid,
  *    it should be equal to VALUE, be one of the OPTIONS and be inside [MIN, MAX] (if defined, see checkRange()).
  *  - otherwise: if VALUE is defined, node_input is set to VALUE. If not, an error is reported if MANDATORY (bool or
- *    expression evaluated with evalExpression()) is true, or node_input is set to DEFAULT (if defined).
+ *    expression evaluated with evalExpressionBool()) is true, or node_input is set to DEFAULT (if defined).
+ *
+ * Expressions in VALUE, DEFAULT, MIN and MAX are evaluated with the values of node_input_parent (see
+ * evalExpressionValue()) when needed, and converted to the type of the field: bool (0 is false), integers (the result
+ * should be integral, not negative for unsigned types and inside the limits of the type) or floating point (not NaN).
+ * A VALUE or DEFAULT computed by an expression is checked against OPTIONS and [MIN, MAX], and so is any VALUE or
+ * DEFAULT if MIN or MAX are expressions.
  *
  * Otherwise (map of other schema nodes), node_input should be a map (it is created if not defined) and each child is
- * validated recursively. The children with an expression in MANDATORY are processed after the rest, so that the
- * values and defaults of the parameters involved in the expressions are already set.
+ * validated recursively. The children with any expression (see hasExpression()) are processed after the rest, so that
+ * the values and defaults of the parameters involved in the expressions are already set.
  *
- * Scalar schema nodes are ignored.
+ * IGNORE schema nodes (see isIgnore()) accept any input node (or none), which is not changed.
  *
  * @param node_input input node to be validated. If not defined, it should be obtained via node_input_parent[key], so
  *        that setting it (VALUE, DEFAULT or empty map) adds the key to node_input_parent.
@@ -294,6 +309,14 @@ bool isInOptions(const YAML::Node&               input_node,
  * @return true if node_schema is a map containing any of the RESERVED_KEYS
  */
 bool hasAnyReservedKey(const YAML::Node& node_schema);
+
+/**
+ * @brief Check if a schema node is IGNORE: the corresponding input field is not checked (it can contain anything or
+ * be missing).
+ * @param node_schema schema node
+ * @return true if node_schema is the scalar IGNORE
+ */
+bool isIgnore(const YAML::Node& node_schema);
 
 /**
  * @brief Check if a schema node is a specification.

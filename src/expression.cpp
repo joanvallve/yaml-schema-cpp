@@ -134,6 +134,12 @@ struct schema_USR : public parser_t::unknown_symbol_resolver
         {
             error_message = "checkExpression: The parameter '" + unknown_symbol + "' is not a basic type";
         }
+        // no chains: the parameter cannot have expressions itself
+        else if (hasExpression(schema_[unknown_symbol]))
+        {
+            error_message = "checkExpression: The parameter '" + unknown_symbol +
+                            "' has expressions itself (chained expressions not supported)";
+        }
         // mandatory (bool and true or with default
         else if (not(tryNodeAs(schema_[unknown_symbol][MANDATORY], "bool") and
                      (schema_[unknown_symbol][MANDATORY].as<bool>() or schema_[unknown_symbol][DEFAULT])))
@@ -179,6 +185,21 @@ bool isExpression(const std::string& expression)
     return not expression.empty() and expression.front() == '$';
 }
 
+bool isValueExpression(const YAML::Node& node_schema, const std::string& key)
+{
+    if (not node_schema.IsMap() or not node_schema[TYPE] or not isExpression(node_schema[key])) return false;
+    if (not tryNodeAs(node_schema[TYPE], "string")) return false;
+    auto type = node_schema[TYPE].as<std::string>();
+    return type == "bool" or isNumericType(type);
+}
+
+bool hasExpression(const YAML::Node& node_schema)
+{
+    if (not isSpecification(node_schema)) return false;
+    return isExpression(node_schema[MANDATORY]) or isExpression(node_schema[MIN]) or isExpression(node_schema[MAX]) or
+           isValueExpression(node_schema, DEFAULT) or isValueExpression(node_schema, VALUE);
+}
+
 bool checkExpression(const YAML::Node& node_expression, const YAML::Node& node_schema_parent, std::string& err)
 {
     std::string expression_str = node_expression.as<std::string>();
@@ -217,11 +238,11 @@ bool checkExpression(const YAML::Node& node_expression, const YAML::Node& node_s
     return true;
 }
 
-bool evalExpression(std::string       expression_str,
-                    const YAML::Node& node_input_parent,
-                    const YAML::Node& node_schema_parent)
+double evalExpressionValue(std::string       expression_str,
+                           const YAML::Node& node_input_parent,
+                           const YAML::Node& node_schema_parent)
 {
-    assert(isExpression(expression_str) and "evalExpression: expression does not contain an expression");
+    assert(isExpression(expression_str) and "evalExpressionValue: expression does not contain an expression");
 
     // Preprocess: remove '$'
     preProcessExpression(expression_str);
@@ -245,11 +266,18 @@ bool evalExpression(std::string       expression_str,
                    "): " + error.diagnostic.c_str();
         }
 
-        throw std::runtime_error("evalExpression: An error occurred compiling expression: " + expression_str + " | " +
-                                 err);
+        throw std::runtime_error("evalExpressionValue: An error occurred compiling expression: " + expression_str +
+                                 " | " + err);
     }
 
-    return (bool)expression.value();
+    return expression.value();
+}
+
+bool evalExpressionBool(std::string       expression_str,
+                        const YAML::Node& node_input_parent,
+                        const YAML::Node& node_schema_parent)
+{
+    return (bool)evalExpressionValue(expression_str, node_input_parent, node_schema_parent);
 }
 
 void preProcessExpression(std::string& expression_str)

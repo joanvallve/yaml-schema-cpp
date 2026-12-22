@@ -1,6 +1,8 @@
 #include "gtest/utils_gtest.h"
 #include "yaml-schema-cpp/internal/config.h"
 #include "yaml-schema-cpp/yaml_server.hpp"
+#include "yaml-schema-cpp/yaml_schema.hpp"
+#include "yaml-schema-cpp/expression.hpp"
 
 std::string ROOT_DIR   = _YAML_SCHEMA_CPP_ROOT_DIR;
 std::string SCHEMA_DIR = ROOT_DIR + "/test/schema";
@@ -220,7 +222,7 @@ TEST(schema, keys_with_slash)
 
 TEST(schema, scalar_leaf_in_schema)
 {
-    // scalars in schemas are ignored
+    // '_ignore' nodes in schemas accept anything (or nothing)
     YamlServer server({SCHEMA_DIR});
     server.setYaml(YAML::Load("{}"));
 
@@ -229,6 +231,46 @@ TEST(schema, scalar_leaf_in_schema)
     EXPECT_TRUE(succeed);
     EXPECT_EQ(server.getNode()["param"].as<int>(), 1);
     EXPECT_FALSE(server.getNode()["some_scalar"]);
+}
+
+TEST(schema, ignore)
+{
+    // unknown keys are errors (default), but not inside '_ignore' parameters
+    YamlServer server({SCHEMA_DIR});
+    for (std::string ignored : {"{a: 1, b: {c: [1, 2], d: x}}", "[1, {a: 2}, three]", "some text", "~"})
+    {
+        auto input       = YAML::Load("{checked: 1, nested: {value: 2.0, ignored_map: {x: [1, 2]}}}");
+        input["ignored"] = YAML::Load(ignored);
+        server.setYaml(input);
+        bool succeed = server.applySchema("ignore");
+        EXPECT_TRUE(succeed) << "ignored: " << ignored << "\n" << server.getLog();
+        EXPECT_EQ(YAML::Dump(server.getNode()["ignored"]), YAML::Dump(YAML::Load(ignored))) << "ignored: " << ignored;
+        EXPECT_EQ(server.getNode()["nested"]["ignored_map"]["x"].size(), 2u);
+    }
+
+    // missing: valid, not added
+    server.setYaml(YAML::Load("{checked: 1, nested: {value: 2.0}}"));
+    EXPECT_TRUE(server.applySchema("ignore")) << server.getLog();
+    EXPECT_FALSE(server.getNode()["ignored"]);
+    EXPECT_FALSE(server.getNode()["nested"]["ignored_map"]);
+
+    // the rest is still checked
+    server.setYaml(YAML::Load("{checked: 1, ignored: [1], nested: {value: 2.0, foo: 3}}"));
+    EXPECT_FALSE(server.applySchema("ignore"));
+    EXPECT_NE(server.getLog().find("ERROR in 'nested/foo': Unknown key"), std::string::npos) << server.getLog();
+    server.setYaml(YAML::Load("{checked: one, ignored: [1], nested: {value: 2.0}}"));
+    EXPECT_FALSE(server.applySchema("ignore"));
+
+    // an '_ignore' parameter cannot be used in expressions (it has no specification)
+    YAML::Node  node_schema = YAML::Load("{ignored: _ignore, param: {_mandatory: $ignored, _type: int, _doc: d}}");
+    std::string err;
+    EXPECT_FALSE(checkExpression(node_schema["param"][MANDATORY], node_schema, err));
+    EXPECT_NE(err.find("does not have specifications"), std::string::npos) << err;
+
+    // any other scalar is not allowed
+    std::stringstream log;
+    EXPECT_FALSE(loadSchema("wrong_scalar_ignore_typo", {ROOT_DIR + "/test/wrong_schema"}, log).IsDefined());
+    EXPECT_NE(log.str().find("only '_ignore' is allowed"), std::string::npos) << log.str();
 }
 
 TEST(schema, null_string)

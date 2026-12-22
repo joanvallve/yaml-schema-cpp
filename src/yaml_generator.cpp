@@ -199,8 +199,8 @@ void schemaToYaml(const YAML::Node&               node_schema,
                   const std::vector<std::string>& folders_schema,
                   bool                            override)
 {
-    // scalar schema nodes are ignored (as in checkSchema())
-    if (node_schema.IsScalar())
+    // IGNORE schema nodes are not included in the template
+    if (isIgnore(node_schema))
     {
         node_output = YAML::Null;
         return;
@@ -230,8 +230,9 @@ void schemaToYaml(const YAML::Node&               node_schema,
             std::string mandatory_str = isExpression(node_schema[MANDATORY])
                                             ? "MANDATORY if " + node_schema[MANDATORY].as<std::string>() + " - "
                                             : (node_schema[MANDATORY].as<bool>() ? "" : "OPTIONAL - ");
-            // If Default, fill value with default
-            if (node_schema[DEFAULT])
+            // If Default (not an expression), fill value with default
+            bool default_expression = isValueExpression(node_schema, DEFAULT);
+            if (node_schema[DEFAULT] and not default_expression)
             {
                 if (sequence_value)
                     value_str = sequenceToString(node_schema[DEFAULT]);
@@ -257,6 +258,7 @@ void schemaToYaml(const YAML::Node&               node_schema,
             node_output =
                 value_str + "  # " + mandatory_str + "DOC " + oneLine(node_schema[DOC].as<std::string>()) +
                 " - TYPE " + node_schema[TYPE].as<std::string>() +
+                (default_expression ? " - DEFAULT " + node_schema[DEFAULT].as<std::string>() : "") +
                 (node_schema[OPTIONS] ? " - OPTIONS " + oneLine(sequenceToString(node_schema[OPTIONS])) : "") +
                 (node_schema[MIN] or node_schema[MAX]
                      ? " - RANGE [" + (node_schema[MIN] ? node_schema[MIN].Scalar() : "-inf") + ", " +

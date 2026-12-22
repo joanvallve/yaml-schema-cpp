@@ -1,0 +1,11 @@
+checked:
+  _mandatory: true
+  _type: int
+  _doc: "checked parameter"
+ignored: _ignore
+nested:
+  ignored_map: _ignore
+  value:
+    _mandatory: true
+    _type: double
+    _doc: "checked parameter"

@@ -147,6 +147,19 @@ TEST(flatten_schema, sequence_follow)
     ASSERT_TRUE(compareNodesAutoType(schema_flatten, gt_node));  // compareNodesAutoType validated at gtest_yaml_utils
 }
 
+TEST(flatten_schema, follow_yaml_relative_to_followed_schema)
+{
+    // the followed schema (in another folder) has a 'follow' of a yaml file relative to its own folder
+    for (auto name : {"follow_yaml_in_default", "flatten_follow_other_folder"})
+    {
+        std::stringstream log;
+        auto              schema_flatten = loadSchema(name, {SCHEMA_DIR}, log);
+        ASSERT_TRUE(schema_flatten.IsDefined()) << name << ": " << log.str();
+        EXPECT_EQ(schema_flatten["param"][DEFAULT]["int_param"].as<int>(), 7) << name;
+        EXPECT_EQ(schema_flatten["param"][DEFAULT]["string_param"].as<std::string>(), "streng") << name;
+    }
+}
+
 TEST(flatten_yaml, follow_cycle)
 {
     // a.yaml follows b.yaml, that follows a.yaml
