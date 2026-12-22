@@ -246,16 +246,12 @@ void insertNodes(YAML::Node&              node,
         // load "following" file
         YAML::Node node_child = YAML::LoadFile(path_follow);
 
-        // Recursively flatten the "following" file
-        if (following_is_schema)
-        {
-            flattenNode(node_child, current_folder, schema_folders, following_is_schema, override);
-        }
-        else
-        {
-            flattenNode(
-                node_child, filesystem::path(path_follow).parent_path().string(), {}, following_is_schema, override);
-        }
+        // Recursively flatten the "following" file (its relative paths are relative to its own folder)
+        flattenNode(node_child,
+                    filesystem::path(path_follow).parent_path().string(),
+                    following_is_schema ? schema_folders : std::vector<std::string>{},
+                    following_is_schema,
+                    override);
 
         // add all new children to original node
         // NOTE: relative paths of node_child were already resolved by flattenNode() above

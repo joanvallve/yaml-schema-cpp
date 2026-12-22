@@ -1,0 +1,2 @@
+# Follows a schema in another folder that contains a relative 'follow' of a yaml file
+follow: follow_yaml_in_default.schema

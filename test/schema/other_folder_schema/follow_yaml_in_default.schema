@@ -1,0 +1,7 @@
+# The default follows a yaml file relative to this folder, also when this schema is followed from another folder
+param:
+  _mandatory: false
+  _type: simple_type
+  _default:
+    follow: follow_yaml_in_default.yaml
+  _doc: "default taken from a yaml file in this folder"
