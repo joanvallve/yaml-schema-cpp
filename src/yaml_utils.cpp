@@ -111,7 +111,7 @@ struct FollowGuard
     {
         follow_stack.pop_back();
     }
-    FollowGuard(const FollowGuard&) = delete;
+    FollowGuard(const FollowGuard&)            = delete;
     FollowGuard& operator=(const FollowGuard&) = delete;
 };
 }  // namespace

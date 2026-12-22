@@ -684,12 +684,12 @@ bool applySchemaWithoutKeyCheck(YAML::Node&                     node_input,
         {
             YAML::Node node_input_i = node_input[i];
             is_valid                = applySchemaWithoutKeyCheck(node_input_i,
-                                                  getLowerElementType(type),
-                                                  folders,
-                                                  log,
-                                                  acc_field + "[" + std::to_string(i) + "]",
-                                                  override) and
-                       is_valid;
+                                                                 getLowerElementType(type),
+                                                                 folders,
+                                                                 log,
+                                                                 acc_field + "[" + std::to_string(i) + "]",
+                                                                 override) and
+                                      is_valid;
         }
         return is_valid;
     }
@@ -818,7 +818,7 @@ bool applySchemaRecursive(YAML::Node&                     node_input,
         YAML::Node node_spec = hasExpression(node_schema) ? Clone(node_schema) : node_schema;
         auto       resolve   = [&](const std::string& key) -> bool {
             bool is_expression = (key == DEFAULT or key == VALUE) ? isValueExpression(node_schema, key)
-                                                                          : isExpression(node_schema[key]);
+                                                                  : isExpression(node_schema[key]);
             if (not is_expression) return true;
 
             std::string err;
@@ -1044,13 +1044,13 @@ bool applySchemaDerived(YAML::Node&                     node_input,
         {
             YAML::Node node_input_i = node_input[i];
             is_valid                = applySchemaDerived(node_input_i,
-                                          node_input_parent,
-                                          node_schema_i,
-                                          folders,
-                                          log,
-                                          acc_field + "[" + std::to_string(i) + "]",
-                                          override) and
-                       is_valid;
+                                                         node_input_parent,
+                                                         node_schema_i,
+                                                         folders,
+                                                         log,
+                                                         acc_field + "[" + std::to_string(i) + "]",
+                                                         override) and
+                                      is_valid;
         }
         return is_valid;
     }

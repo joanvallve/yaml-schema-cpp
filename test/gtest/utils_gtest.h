@@ -117,7 +117,7 @@ namespace testing
             Eigen::Vector4d er;                                                                                       \
             er.head(3) = lhs.head(3) - rhs.head(3);                                                                   \
             er(3)      = Eigen::Quaterniond(Eigen::Vector4d(lhs.tail(4)))                                             \
-                        .angularDistance(Eigen::Quaterniond(Eigen::Vector4d(rhs.tail(4))));                           \
+                             .angularDistance(Eigen::Quaterniond(Eigen::Vector4d(rhs.tail(4))));                      \
             return er.isMuchSmallerThan(1, precision);                                                                \
         },                                                                                                            \
         C_expect,                                                                                                     \
@@ -130,7 +130,7 @@ namespace testing
             Eigen::Vector4d er;                                                                                       \
             er.head(3) = lhs.head(3) - rhs.head(3);                                                                   \
             er(3)      = Eigen::Quaterniond(Eigen::Vector4d(lhs.tail(4)))                                             \
-                        .angularDistance(Eigen::Quaterniond(Eigen::Vector4d(rhs.tail(4))));                           \
+                             .angularDistance(Eigen::Quaterniond(Eigen::Vector4d(rhs.tail(4))));                      \
             return er.isMuchSmallerThan(1, precision);                                                                \
         },                                                                                                            \
         C_expect,                                                                                                     \
