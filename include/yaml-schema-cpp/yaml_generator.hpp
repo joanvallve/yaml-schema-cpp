@@ -51,9 +51,9 @@ YAML::Node generateYaml(std::string name_schema, const std::vector<std::string>&
 /**
  * @brief Convert (recursively) a schema node into a template YAML node.
  *
- * Specifications with VALUE and scalar schema nodes are skipped (node_output is set to null). Custom types are
- * generated from their schemas, "derived" types with a placeholder 'type' and 'follow', and arrays of unspecified
- * size with 2 elements.
+ * Specifications with VALUE and IGNORE schema nodes (see isIgnore()) are skipped (node_output is set to null). Custom
+ * types are generated from their schemas, "derived" types with a placeholder 'type' and 'follow', and arrays of
+ * unspecified size with 2 elements.
  *
  * @param node_schema schema node (flattened)
  * @param node_output OUTPUT template node (see generateYaml())

@@ -111,7 +111,7 @@ struct FollowGuard
     {
         follow_stack.pop_back();
     }
-    FollowGuard(const FollowGuard&)            = delete;
+    FollowGuard(const FollowGuard&) = delete;
     FollowGuard& operator=(const FollowGuard&) = delete;
 };
 }  // namespace
@@ -752,7 +752,7 @@ bool compareNonTrivialSchema(const YAML::Node&               node1,
         if (mandatory or (node1.IsDefined() and node2.IsDefined()))
             return compare(node1, node2, node_schema[TYPE].as<std::string>(), folders_schema);
     }
-    // scalar schema nodes are ignored
+    // IGNORE schema nodes (see isIgnore()) are not compared
     else if (node_schema.IsMap())
     {
         // a scalar cannot be compared with a map schema

@@ -199,8 +199,8 @@ void schemaToYaml(const YAML::Node&               node_schema,
                   const std::vector<std::string>& folders_schema,
                   bool                            override)
 {
-    // scalar schema nodes are ignored (as in checkSchema())
-    if (node_schema.IsScalar())
+    // IGNORE schema nodes are not included in the template
+    if (isIgnore(node_schema))
     {
         node_output = YAML::Null;
         return;

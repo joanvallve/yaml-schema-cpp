@@ -84,8 +84,13 @@ void checkSchema(const YAML::Node&               node_schema,
                  const YAML::Node&               node_schema_parent,
                  const std::vector<std::string>& folders_schema)
 {
-    // skip scalars and not defined (empty schemas)
-    if (node_schema.IsScalar() or node_schema.IsNull()) return;
+    // skip not defined (empty schemas) and IGNORE nodes. Any other scalar is not allowed.
+    if (node_schema.IsNull() or isIgnore(node_schema)) return;
+    if (node_schema.IsScalar())
+    {
+        throw std::runtime_error("YAML schema: " + node_field + " is a scalar ('" + node_schema.Scalar() +
+                                 "'), only '" + IGNORE + "' is allowed (or a map)");
+    }
 
     // Check that node_schema is map
     if (not node_schema.IsMap())
@@ -525,8 +530,8 @@ bool checkUnknownKeys(const YAML::Node&               node_input,
     bool                   allow_type_key = false;
     for (const auto& ref : refs)
     {
-        // scalar schema nodes accept any content (as in applySchemaRecursive())
-        if (ref.node.IsScalar()) return true;
+        // IGNORE schema nodes accept any content (as in applySchemaRecursive())
+        if (isIgnore(ref.node)) return true;
 
         if (not isSpecification(ref.node))
         {
@@ -800,8 +805,8 @@ bool applySchemaRecursive(YAML::Node&                     node_input,
                           bool                            override,
                           const YAML::Node&               node_schema_parent)
 {
-    // scalar schema nodes are ignored (as in checkSchema())
-    if (node_schema.IsScalar()) return true;
+    // IGNORE schema nodes accept any input (or none)
+    if (isIgnore(node_schema)) return true;
 
     bool is_valid = true;
 
@@ -1161,6 +1166,11 @@ bool isSpecification(const YAML::Node& node_schema)
         }
     }
     return true;
+}
+
+bool isIgnore(const YAML::Node& node_schema)
+{
+    return node_schema.IsDefined() and node_schema.IsScalar() and node_schema.Scalar() == IGNORE;
 }
 
 bool hasAnyReservedKey(const YAML::Node& node_schema)

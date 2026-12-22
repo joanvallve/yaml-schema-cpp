@@ -107,7 +107,7 @@ parameter with a map of *schema fields*, keys starting with `_`: `_type`, `_mand
 `_default`, `_value`, `_options`, `_min`, `_max` and `_base` are optional.
 A map containing the three required fields is a parameter specification. A map without any schema field just gives
 structure (it contains other maps or specifications), and a map with some schema fields but not the three required ones
-is an error.
+is an error. Instead of a map, a parameter can be `_ignore` (not checked, see below); any other scalar is an error.
 
 
 The following is a toy example of a schema file for input YAML files describing houses:
@@ -275,6 +275,16 @@ bedrooms:
   _type: derived[]      # sequence of maps, each one with a 'type' derived from Room
   _base: Room           # each element is also checked against Room.schema
   _doc: "Bedrooms, each one of a type derived from Room"
+```
+
+### `_ignore`
+Written as the value of a parameter, instead of its specification. The parameter is known but not checked: in the
+input it can contain anything (scalar, sequence or map) or be missing, it is not added if missing and its contents are
+not reported as unknown keys. This is useful to check a part of an input file, with unknown keys as errors, without
+specifying everything in it. It is not included in the YAML templates, and it cannot be used in expressions.
+
+```yaml
+plugins: _ignore        # anything, checked elsewhere
 ```
 
 ### The `follow` key

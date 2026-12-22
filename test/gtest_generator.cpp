@@ -119,6 +119,16 @@ TEST(generator, scalar_leaf_in_schema)
     EXPECT_FALSE(node["some_scalar"]);
 }
 
+TEST(generator, ignore)
+{
+    YAML::Node node;
+    ASSERT_NO_THROW(node = generateYaml("ignore", {ROOT_DIR + "/test/schema"}));
+    EXPECT_TRUE(node["checked"]);
+    EXPECT_FALSE(node["ignored"]);
+    EXPECT_TRUE(node["nested"]["value"]);
+    EXPECT_FALSE(node["nested"]["ignored_map"]);
+}
+
 TEST(generator, template_override)
 {
     std::string temporary_folder = ROOT_DIR + "/test/temp_folder_override";
