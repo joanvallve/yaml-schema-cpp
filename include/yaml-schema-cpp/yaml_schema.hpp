@@ -46,6 +46,8 @@ static const std::string BASE = SCHEMA_PREFIX + "base";
 static const std::string MIN = SCHEMA_PREFIX + "min";
 /// Specification key (optional, numeric types only): inclusive upper bound of the value (element-wise for arrays)
 static const std::string MAX = SCHEMA_PREFIX + "max";
+/// Schema value (instead of a specification or a map): the field is not checked, it can contain anything or be missing
+static const std::string IGNORE = SCHEMA_PREFIX + "ignore";
 /// Keys reserved for specifications (not allowed in nodes that are not specifications)
 static const std::list<std::string> RESERVED_KEYS{TYPE, MANDATORY, DOC, OPTIONS, DEFAULT, VALUE, BASE, MIN, MAX};
 /// Keys required for a node to be a specification
@@ -82,8 +84,8 @@ YAML::Node loadSchema(std::string                     name_schema,
  *
  * The checks that need the value of an expression are done when applying the schema (see applySchemaRecursive()).
  *
- * Nodes that are not specifications should be maps without any of the RESERVED_KEYS. Scalar and null nodes are
- * skipped.
+ * Nodes that are not specifications should be maps without any of the RESERVED_KEYS. The only scalar allowed is IGNORE
+ * (see isIgnore()). Null nodes are skipped.
  *
  * @param node_schema schema node to be checked
  * @param field name of the field (used in error messages)
@@ -239,7 +241,7 @@ bool applySchema(YAML::Node&                     node_input,
  * validated recursively. The children with any expression (see hasExpression()) are processed after the rest, so that
  * the values and defaults of the parameters involved in the expressions are already set.
  *
- * Scalar schema nodes are ignored.
+ * IGNORE schema nodes (see isIgnore()) accept any input node (or none), which is not changed.
  *
  * @param node_input input node to be validated. If not defined, it should be obtained via node_input_parent[key], so
  *        that setting it (VALUE, DEFAULT or empty map) adds the key to node_input_parent.
@@ -307,6 +309,14 @@ bool isInOptions(const YAML::Node&               input_node,
  * @return true if node_schema is a map containing any of the RESERVED_KEYS
  */
 bool hasAnyReservedKey(const YAML::Node& node_schema);
+
+/**
+ * @brief Check if a schema node is IGNORE: the corresponding input field is not checked (it can contain anything or
+ * be missing).
+ * @param node_schema schema node
+ * @return true if node_schema is the scalar IGNORE
+ */
+bool isIgnore(const YAML::Node& node_schema);
 
 /**
  * @brief Check if a schema node is a specification.

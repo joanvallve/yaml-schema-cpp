@@ -1,5 +1,5 @@
-# scalar nodes in schemas are ignored
-some_scalar: whatever
+# '_ignore' nodes in schemas accept anything (or nothing) in the input
+some_scalar: _ignore
 param:
   _mandatory: false
   _type: int

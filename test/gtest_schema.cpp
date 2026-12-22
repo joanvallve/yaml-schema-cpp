@@ -70,7 +70,9 @@ TEST(schema, wrong)
                                          "expression_sequence_default",
                                          "expression_bad_syntax",
                                          "expression_default_mandatory",
-                                         "expression_literal_min_greater"};
+                                         "expression_literal_min_greater",
+                                         "wrong_scalar",
+                                         "wrong_scalar_ignore_typo"};
 
     for (auto w_schema : wrong_schemas)
     {
