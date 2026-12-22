@@ -90,74 +90,95 @@ and then opened at `build/doc/html/index.html`. Configure with `cmake -DBUILD_DO
 
 The specifications are contained in schema files.
 Schema files are YAML files as well, but they have the extension `.schema`.
+A schema reproduces the structure of the input YAML files (the same keys and nesting of maps), and specifies each
+parameter with a map of *schema fields*, keys starting with `_`: `_type`, `_mandatory` and `_doc` are required, and
+`_default`, `_value`, `_options`, `_min`, `_max` and `_base` are optional.
+A map containing the three required fields is
+a parameter specification; any other map just gives structure (it contains other maps or specifications).
+
 
 The following is a toy example of a schema file for input YAML files describing houses:
 ```yaml
-house:
-  owners:
-    _mandatory: true
-    _type: string[]
-    _doc: "Sequence of all owners' names"
-  kitchen:
-    oven:
-      _mandatory: true
-      _type: string
-      _doc: "Model of the oven"
-    stove:
-      number:
-        _mandatory: true
-        _type: int
-        _doc: "number of stoves"
-      stove_type:
-        _mandatory: false
-        _type: string
-        _default: "gas"
-        _options: ["natural gas", "butane", "propane", "electric", "induction", "coil", "other"]
-        _doc: "The type of the stoves"
-      power:
-        _mandatory: $stove_type == 'electric' or stove_type == 'induction' or stove_type == 'coil'
-        _type: double
-        _doc: "The power of the stoves (W)"
-  dinning_room:
-    TV:
-      follow: TV.schema
-    table:
-      _mandatory: true
-      _type: Eigen::Vector2d
-      _doc: "Table dimensions (m)"
-  bedrooms:
-    _mandatory: true
-    _type: derived[]
-    _base: BedroomClass
-    _doc: "A sequence of bedrooms" 
-  corridor:
-    has_corridor:
-      _mandatory: true
-      _type: bool
-      _doc: "If the house has corridor or not"
-    corridor_description:
-      _mandatory: $has_corridor
-      _type: string
-      _doc: "Description of the corridor"
-  address:
+owners:
+  _mandatory: true
+  _type: string[]
+  _doc: "Names of the owners"
+floors:
+  _mandatory: true
+  _type: int
+  _min: 1
+  _doc: "Number of floors"
+entrance_floor:
+  _mandatory: false
+  _type: int
+  _default: 0
+  _max: $floors - 1
+  _doc: "Floor of the main entrance"
+location:
+  _mandatory: true
+  _type: Eigen::Vector2d
+  _doc: "Coordinates of the house (m)"
+country:
+  _mandatory: false
+  _type: string
+  _value: "Spain"
+  _doc: "Country, fixed in this schema"
+heating:
+  source:
     _mandatory: false
     _type: string
-    _doc: "Address is hardcoded in this schema file"
-    _value: "Whichever street, 11, Springfield"
+    _default: "gas"
+    _options: ["gas", "electric", "none"]
+    _doc: "Heating source"
+  power:
+    _mandatory: $source == 'electric'
+    _type: double
+    _min: 0
+    _doc: "Power of the electric heating (W)"
+kitchen:
+  follow: Kitchen.schema
+garden:
+  _mandatory: false
+  _type: Garden
+  _default:
+    follow: default_garden.yaml
+  _doc: "Garden, specified in Garden.schema"
+bedrooms:
+  _mandatory: true
+  _type: derived[]
+  _base: Room
+  _doc: "Bedrooms, each one of a type derived from Room"
 ```
 
-In this example, the schema specifies the structure and contents of input YAML files.
-There are some reserved fields to specify the input field, presented below.
+A valid input YAML file for this schema could be:
+```yaml
+owners: ["Alice", "Bob"]
+floors: 2
+location: [41.39, 2.11]
+heating:
+  source: electric
+  power: 2000
+kitchen:
+  oven: "XYZ-300"       # as specified in Kitchen.schema
+bedrooms:
+  - type: DoubleRoom    # specified in DoubleRoom.schema, derived from Room
+    area: 14
+```
+Applying the schema adds `entrance_floor: 0`, `country: "Spain"` and the `garden` of `default_garden.yaml`.
+
+The schema fields are described below. The schema pieces in each description show only the relevant fields.
 
 ### `_type`
 A **string** specifying which type the input field should be. 
 The `_type` can be:
 - Trivial types (`bool`, `char`, `int`, `unsigned int`, `long int`, `long unsigned int`, `float`, `double`, `std::string`).
-- Eigen types (`Eigen::MatrixXd`, `Eigen::VectorXd`, `Eigen::Matrix2d`, `Eigen::Vector2d`, `Eigen::Matrix3d`, `Eigen::Vector3d`, ...)
+- Eigen types (`Eigen::MatrixXd`, `Eigen::VectorXd`, `Eigen::Matrix2d`, `Eigen::Vector2d`, `Eigen::Matrix3d`, `Eigen::Vector3d`, ...) if Eigen library was found.
 - Custom types: The input field can be a custom type defined in the corresponding schema file.
 - "derived": The input field can be a custom type deriving from a specified base class (see `_base`).
 
-If the type string ends with `[]`, the input field is specified to be a sequence.
+If the type string ends with `[]`, the input field is specified to be a sequence (empty sequences are valid), and with
+`[N]` a sequence of exactly `N` elements. They can be nested: e.g. `int[][3]` is a sequence of sequences of 3
+integers.
 
 Note that null values (e.g. `key:` without value) are not accepted for string types. Use `''` for an empty string.
 
@@ -171,12 +192,36 @@ A **string** with a brief documentation.
 In case the input field is missing (only allowed if `_mandatory` is `false`), then the field is added with the `_default` value in the input yaml node.
 For `bool` and numeric types, it can be an expression (see below).
 
+```yaml
+entrance_floor:
+  _mandatory: false
+  _type: int
+  _doc: "entrance floor number"
+  _default: 0           # added if not in the input
+```
+
 ### `_value` (optional)
 Specify the value in the schema file. It means not allowing the field to be defined in the input file. This is useful for derived classes, to specify some parameters of its base class.
 For `bool` and numeric types, it can be an expression (see below).
 
+```yaml
+country:
+  _mandatory: false
+  _type: string
+  _doc: "country is defined as 'Spain'. Not configurable."
+  _value: "Spain"       # added to the input, which can only contain this same value
+```
+
 ### `_options` (optional)
 A sequence of accepted values.
+
+```yaml
+source:
+  _mandatory: true
+  _type: string
+  _doc: "type of energy source"
+  _options: ["gas", "electric", "none"]
+```
 
 ### `_min` and `_max` (optional)
 Inclusive bounds for numeric types (`int`, `unsigned int`, `long int`, `long unsigned int`, `float`, `double`) and
@@ -188,19 +233,44 @@ with any other type, if a bound is not a value of the field's type (or is NaN), 
 the schema is applied: then those checks are done with the resulting value.
 
 ```yaml
-duration:
-  _type: double
+floors:
+  _type: int
   _mandatory: true
-  _min: 0.6
-  _max: 3.0
-  _doc: "Step duration, in s"
+  _doc: "Number of floors"
+  _min: 1               # at least 1
 ```
 
 ### `_base` (required if `_type` is "derived")
 The base class that the input field type should inherit from. This checks the input against the base class schema.
+The input should be a map with the key `type`, the name of its schema, and it is checked against both that schema and
+the schema of `_base`.
+
+```yaml
+bedrooms:
+  _type: derived[]      # sequence of maps, each one with a 'type' derived from Room
+  _base: Room           # each element is also checked against Room.schema
+```
 
 ### The `follow` key
-In both input and schema files, the key `follow` is interpreted as a copy-paste of the contents of another file (either `.schema` or `.yaml`).
+In both input and schema files, the key `follow` is interpreted as a copy-paste of the contents of another file
+(either `.schema` or `.yaml`) in the map containing it. Its value can be a file or a sequence of files.
+- A `.schema` file (the extension can be omitted) is searched for (by name) in the schema folders.
+- A `.yaml` file is a path, absolute or relative to the folder of the file containing the `follow`.
+
+In schema files, `follow` can also be used in the values of `_default`, `_value` and `_options` of custom types (maps),
+to take them from a `.yaml` file.
+
+```yaml
+kitchen:
+  follow: Kitchen.schema               # the specifications of the kitchen are in Kitchen.schema
+garden:
+  _type: Garden
+  _default:
+    follow: default_garden.yaml        # the default garden is in default_garden.yaml
+  _options:
+    - follow: small_garden.yaml
+    - follow: big_garden.yaml
+```
 
 ### Expressions
 We allow the use of [exprtk](http://www.partow.net/programming/exprtk/index.html) expressions in the `_mandatory`,
