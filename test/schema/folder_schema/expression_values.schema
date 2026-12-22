@@ -1,0 +1,65 @@
+# Expressions in _min, _max, _default and _value (the parameters in the expressions have no expressions themselves)
+n:
+  _mandatory: true
+  _type: int
+  _doc: plain integer
+scale:
+  _mandatory: false
+  _type: double
+  _default: 2
+  _doc: plain double with default
+enabled:
+  _mandatory: true
+  _type: bool
+  _doc: plain bool
+
+idx:
+  _mandatory: false
+  _type: int
+  _min: 0
+  _max: $n - 1
+  _doc: index, upper bound from n
+half:
+  _mandatory: false
+  _type: int
+  _default: $n / 2
+  _doc: default from n (not integer if n is odd)
+period:
+  _mandatory: false
+  _type: double
+  _default: $scale * 3
+  _options: [6.0, 9.0, 1.5]
+  _doc: default from scale, should be one of the options
+count:
+  _mandatory: false
+  _type: unsigned int
+  _default: $n - 2
+  _doc: default from n (negative if n < 2)
+tens:
+  _mandatory: false
+  _type: int
+  _default: $n * 10
+  _max: 100
+  _doc: default from n, should be inside the range
+bounded:
+  _mandatory: false
+  _type: double
+  _default: 1.5
+  _max: $scale
+  _doc: literal default, upper bound from scale
+flag:
+  _mandatory: false
+  _type: bool
+  _value: $enabled and n > 2
+  _doc: value from enabled and n
+label:
+  _mandatory: false
+  _type: string
+  _default: $literal
+  _doc: string, '$' is a literal
+limited:
+  _mandatory: false
+  _type: double[]
+  _min: $-scale
+  _max: $scale
+  _doc: sequence with element-wise bounds from scale

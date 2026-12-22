@@ -1,0 +1,11 @@
+n:
+  _mandatory: true
+  _type: int
+  _doc: "plain"
+x:
+  _mandatory: false
+  _type: int
+  _default: 5
+  _min: 6
+  _max: $n
+  _doc: "literal default below the literal min (with an expression max)"

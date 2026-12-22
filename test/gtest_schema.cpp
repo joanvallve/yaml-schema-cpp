@@ -63,7 +63,14 @@ TEST(schema, wrong)
                                          "wrong_value_options",
                                          "wrong_value",
                                          "value_without_doc",
-                                         "follow_cycle"};
+                                         "follow_cycle",
+                                         "expression_unknown_param",
+                                         "expression_chain",
+                                         "expression_self",
+                                         "expression_sequence_default",
+                                         "expression_bad_syntax",
+                                         "expression_default_mandatory",
+                                         "expression_literal_min_greater"};
 
     for (auto w_schema : wrong_schemas)
     {

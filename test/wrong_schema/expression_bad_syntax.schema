@@ -1,0 +1,9 @@
+n:
+  _mandatory: true
+  _type: int
+  _doc: "plain"
+x:
+  _mandatory: true
+  _type: int
+  _min: $n +* 2
+  _doc: "bad syntax"

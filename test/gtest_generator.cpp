@@ -28,6 +28,27 @@ TEST(generator, expression)
     std::cout << "GENERATED YAML:\n" << generateYaml("expression.schema", {ROOT_DIR}) << std::endl;
 }
 
+TEST(generator, expression_values)
+{
+    YAML::Node node_yaml = generateYaml("expression_values.schema", {ROOT_DIR});
+    std::cout << "GENERATED YAML:\n" << node_yaml << std::endl;
+
+    // expression DEFAULT: zero value (or first option) and the expression in the comment
+    auto half = node_yaml["half"].as<std::string>();
+    EXPECT_EQ(half.substr(0, half.find("  #")), "0");
+    EXPECT_NE(half.find(" - DEFAULT $n / 2"), std::string::npos) << half;
+    auto period = node_yaml["period"].as<std::string>();
+    EXPECT_EQ(period.substr(0, period.find("  #")), "6.0");
+    EXPECT_NE(period.find(" - DEFAULT $scale * 3"), std::string::npos) << period;
+
+    // expression bounds as text
+    EXPECT_NE(node_yaml["idx"].as<std::string>().find("RANGE [0, $n - 1]"), std::string::npos);
+
+    // VALUE (expression): not in the template. String '$' default: literal
+    EXPECT_FALSE(node_yaml["flag"]);
+    EXPECT_EQ(node_yaml["label"].as<std::string>().find("\"$literal\""), 0u);
+}
+
 TEST(generator, follow)
 {
     std::cout << "SCHEMA:\n"
